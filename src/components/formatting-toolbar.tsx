@@ -2,6 +2,9 @@
 
 import type { Editor } from "@tiptap/react";
 import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
   Bold,
   BetweenHorizonalEnd,
   BetweenHorizonalStart,
@@ -41,6 +44,14 @@ export function FormattingToolbar({ editor }: { editor: Editor }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkValue, setLinkValue] = useState("");
   const inTable = editor.isActive("table");
+  const imageAlign = editor.isActive("image")
+    ? ((editor.getAttributes("image").align as string) ?? "left")
+    : null;
+  const alignTools = [
+    { value: "left", label: "Align image left", icon: AlignLeft },
+    { value: "center", label: "Align image center", icon: AlignCenter },
+    { value: "right", label: "Align image right", icon: AlignRight },
+  ];
 
   function openLinkDialog() {
     setLinkValue(editor.getAttributes("link").href ?? "");
@@ -226,6 +237,34 @@ export function FormattingToolbar({ editor }: { editor: Editor }) {
                   size="icon"
                   className="h-7 w-7"
                   onClick={tool.run}
+                  title={tool.label}
+                  aria-label={tool.label}
+                >
+                  <Icon size={14} />
+                </Button>
+              );
+            })
+          : null}
+        {imageAlign
+          ? alignTools.map((tool) => {
+              const Icon = tool.icon;
+              return (
+                <Button
+                  key={tool.value}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={cn(
+                    "h-7 w-7",
+                    imageAlign === tool.value && "bg-accent text-foreground",
+                  )}
+                  onClick={() =>
+                    editor
+                      .chain()
+                      .focus()
+                      .updateAttributes("image", { align: tool.value })
+                      .run()
+                  }
                   title={tool.label}
                   aria-label={tool.label}
                 >

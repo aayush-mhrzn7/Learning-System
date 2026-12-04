@@ -673,6 +673,22 @@ button:disabled {
   height: auto !important;
 }
 
+.learning-editor [data-resize-container][data-node="image"]:has(img[data-align="center"]) {
+  justify-content: center;
+}
+
+.learning-editor [data-resize-container][data-node="image"]:has(img[data-align="right"]) {
+  justify-content: flex-end;
+}
+
+.learning-editor img.learning-editor-image[data-align="center"] {
+  margin-inline: auto;
+}
+
+.learning-editor img.learning-editor-image[data-align="right"] {
+  margin-left: auto;
+}
+
 .learning-editor [data-resize-wrapper] {
   max-width: 100%;
 }
