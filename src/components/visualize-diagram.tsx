@@ -26,7 +26,7 @@ type LayoutEdge = {
 const PAD_X = 48;
 const PAD_Y = 40;
 const NODE_H = 32;
-const RANK_GAP = 88;
+const RANK_GAP = 120;
 const COL_GAP = 28;
 const MIN_NODE_W = 72;
 
@@ -262,16 +262,92 @@ export function VisualizeDiagramView({
       .attr("d", "M0,-4L8,0L0,4")
       .style("fill", "color-mix(in oklab, var(--foreground) 55%, transparent)");
 
+    // Spread edge endpoints across each node's width so edges sharing a
+    // node do not start/end at the same point.
+    const outs = new Map<string, number[]>();
+    const ins = new Map<string, number[]>();
+    layout.edges.forEach((edge, i) => {
+      if (!byId.has(edge.source) || !byId.has(edge.target)) return;
+      outs.set(edge.source, [...(outs.get(edge.source) ?? []), i]);
+      ins.set(edge.target, [...(ins.get(edge.target) ?? []), i]);
+    });
+    const portX = new Map<string, number>();
+    const assign = (
+      groups: Map<string, number[]>,
+      kind: "s" | "t",
+      other: "target" | "source",
+    ) => {
+      for (const [id, idxs] of groups) {
+        const node = byId.get(id)!;
+        idxs.sort(
+          (a, b) =>
+            (byId.get(layout.edges[a]![other])?.x ?? 0) -
+            (byId.get(layout.edges[b]![other])?.x ?? 0),
+        );
+        const span = node.width * 0.7;
+        idxs.forEach((edgeIndex, k) => {
+          const offset =
+            idxs.length === 1 ? 0 : -span / 2 + (span * k) / (idxs.length - 1);
+          portX.set(`${kind}${edgeIndex}`, node.x + offset);
+        });
+      }
+    };
+    assign(outs, "s", "target");
+    assign(ins, "t", "source");
+
     const resolvedEdges = layout.edges
-      .map((edge) => {
+      .map((edge, i) => {
         const source = byId.get(edge.source);
         const target = byId.get(edge.target);
         if (!source || !target) return null;
-        return { ...edge, ...edgePoints(source, target) };
+        const pts = edgePoints(source, target);
+        return {
+          ...edge,
+          ...pts,
+          x1: portX.get(`s${i}`) ?? pts.x1,
+          x2: portX.get(`t${i}`) ?? pts.x2,
+        };
       })
       .filter(Boolean) as Array<
       LayoutEdge & { x1: number; y1: number; x2: number; y2: number }
     >;
+
+    // Place labels on the curve, nudging along it to avoid other labels.
+    const placed: { x: number; y: number; w: number }[] = [];
+    const labelled = resolvedEdges
+      .filter((edge) => edge.label)
+      .map((edge) => {
+        const w = (edge.label ?? "").length * 6.4 + 10;
+        const midY = (edge.y1 + edge.y2) / 2;
+        const at = (t: number) => {
+          const u = 1 - t;
+          return {
+            x:
+              u * u * u * edge.x1 +
+              3 * u * u * t * edge.x1 +
+              3 * u * t * t * edge.x2 +
+              t * t * t * edge.x2,
+            y:
+              u * u * u * edge.y1 +
+              3 * u * u * t * midY +
+              3 * u * t * t * midY +
+              t * t * t * edge.y2,
+          };
+        };
+        let pos = at(0.5);
+        for (const t of [0.5, 0.4, 0.6, 0.32, 0.68, 0.25, 0.75]) {
+          const candidate = at(t);
+          const clash = placed.some(
+            (p) =>
+              Math.abs(p.x - candidate.x) < (p.w + w) / 2 &&
+              Math.abs(p.y - candidate.y) < 16,
+          );
+          pos = candidate;
+          if (!clash) break;
+        }
+        placed.push({ x: pos.x, y: pos.y, w });
+        return { ...edge, lx: pos.x, ly: pos.y };
+      });
 
     g.append("g")
       .attr("fill", "none")
@@ -288,13 +364,18 @@ export function VisualizeDiagramView({
 
     g.append("g")
       .selectAll("text")
-      .data(resolvedEdges.filter((edge) => edge.label))
+      .data(labelled)
       .join("text")
       .style("fill", "var(--muted-foreground)")
+      .style("stroke", "var(--card)")
+      .style("stroke-width", 4)
+      .style("stroke-linejoin", "round")
+      .style("paint-order", "stroke")
       .attr("font-size", 12)
       .attr("text-anchor", "middle")
-      .attr("x", (d) => (d.x1 + d.x2) / 2)
-      .attr("y", (d) => (d.y1 + d.y2) / 2 - 6)
+      .attr("dominant-baseline", "middle")
+      .attr("x", (d) => d.lx)
+      .attr("y", (d) => d.ly)
       .text((d) => d.label ?? "");
 
     const node = g
