@@ -14,6 +14,7 @@ export const trashToasts = {
 } as const;
 
 export const noteToasts = {
+  imageUploading: "Uploading image…",
   imageUploadFailed: "Image did not upload. Check the file and retry.",
   publishedAsIs: "Published as-is. No claims to check.",
   republishedAsIs: "Re-published as-is. Nothing new to verify.",

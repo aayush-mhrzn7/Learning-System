@@ -101,19 +101,27 @@ async function insertUploadedImage(
 ) {
   const imageType = view.state.schema.nodes.image;
   if (!imageType) return;
-  const form = new FormData();
-  form.append("file", file);
-  const response = await fetch("/api/uploads", { method: "POST", body: form });
-  if (!response.ok) {
-    toast.error(noteToasts.imageUploadFailed);
+  const toastId = toast.loading(noteToasts.imageUploading);
+  let url: string | undefined;
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    const response = await fetch("/api/uploads", {
+      method: "POST",
+      body: form,
+    });
+    if (response.ok) {
+      url = ((await response.json()) as { url?: string }).url;
+    }
+  } catch {
+    // handled below
+  }
+  if (!url) {
+    toast.error(noteToasts.imageUploadFailed, { id: toastId });
     return;
   }
-  const data = (await response.json()) as { url?: string };
-  if (!data.url) {
-    toast.error(noteToasts.imageUploadFailed);
-    return;
-  }
-  const node = imageType.create({ src: data.url });
+  toast.dismiss(toastId);
+  const node = imageType.create({ src: url });
   const tr =
     typeof pos === "number"
       ? view.state.tr.insert(pos, node)
@@ -348,7 +356,18 @@ export function NoteEditor({
         table: { resizable: true },
       }),
       CodeBlockLowlight.configure({ lowlight }),
-      Image.configure({
+      Image.extend({
+        addAttributes() {
+          return {
+            ...this.parent?.(),
+            align: {
+              default: "left",
+              parseHTML: (el) => el.getAttribute("data-align") ?? "left",
+              renderHTML: (attrs) => ({ "data-align": attrs.align }),
+            },
+          };
+        },
+      }).configure({
         allowBase64: false,
         resize: {
           enabled: true,
