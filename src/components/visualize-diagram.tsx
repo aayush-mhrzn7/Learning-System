@@ -165,6 +165,20 @@ function edgePoints(
   return { x1, y1, x2, y2 };
 }
 
+const EXPORT_SCALE = 3;
+const EXPORT_STYLE_PROPS = [
+  "fill",
+  "stroke",
+  "stroke-width",
+  "stroke-linejoin",
+  "paint-order",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "text-anchor",
+  "dominant-baseline",
+];
+
 async function svgToPngBlob(svgEl: SVGSVGElement): Promise<Blob> {
   const viewBox = svgEl.viewBox.baseVal;
   const width = viewBox.width || svgEl.clientWidth || 640;
@@ -184,9 +198,12 @@ async function svgToPngBlob(svgEl: SVGSVGElement): Promise<Blob> {
     const copy = copies[index];
     if (!copy) return;
     const computed = getComputedStyle(source);
-    if (computed.fill) copy.setAttribute("fill", computed.fill);
-    if (computed.stroke) copy.setAttribute("stroke", computed.stroke);
-    copy.removeAttribute("style");
+    const el = copy as SVGElement;
+    el.removeAttribute("style");
+    for (const prop of EXPORT_STYLE_PROPS) {
+      const value = computed.getPropertyValue(prop);
+      if (value) el.style.setProperty(prop, value);
+    }
   });
   const bg = document.createElementNS("http://www.w3.org/2000/svg", "rect");
   bg.setAttribute("width", "100%");
@@ -207,8 +224,8 @@ async function svgToPngBlob(svgEl: SVGSVGElement): Promise<Blob> {
       img.src = url;
     });
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(width));
-    canvas.height = Math.max(1, Math.round(height));
+    canvas.width = Math.max(1, Math.round(width * EXPORT_SCALE));
+    canvas.height = Math.max(1, Math.round(height * EXPORT_SCALE));
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("canvas unavailable");
     ctx.fillStyle = bgColor;
